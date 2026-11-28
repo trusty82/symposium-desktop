@@ -96,10 +96,12 @@ fn pct(cur: u64, max: u64) -> u8 {
     ((cur as f64 / max.max(1) as f64) * 100.0).round().min(100.0) as u8
 }
 
-/// Position du journal avancé (x, y) : le premier nombre à virgule après les points de vie.
-fn position(f: &[String], advanced: usize) -> Option<(f32, f32)> {
+/// Position du journal avancé (x, y) : le premier nombre à virgule après les points de vie, puis
+/// la carte du jeu (uiMapID) juste après, quand elle est connue (2.0.1).
+fn position(f: &[String], advanced: usize) -> Option<(f32, f32, Option<i64>)> {
     let x = (advanced + 4..f.len()).find(|&i| f[i].contains('.') && f[i].parse::<f64>().is_ok())?;
-    Some((f[x].parse().ok()?, f.get(x + 1)?.parse().ok()?))
+    let map = f.get(x + 2).and_then(|v| v.parse::<i64>().ok()).filter(|m| *m > 0);
+    Some((f[x].parse().ok()?, f.get(x + 1)?.parse().ok()?, map))
 }
 
 /// Puissance du journal avancé (type, actuelle, maximum) : juste avant la position (le premier nombre à virgule).
@@ -127,6 +129,8 @@ pub struct Detail {
     pub actions: Vec<Action>,
     /// Position et points de vie de chaque unité, seconde par seconde, pour rejouer le combat (1.6.0).
     pub replay: Vec<ReplayUnit>,
+    /// Carte du jeu (uiMapID) où les joueurs étaient le plus souvent, pour le fond du replay (2.0.1).
+    pub map: Option<i64>,
 }
 
 /// Une unité du combat rejoué : ses relevés [seconde, x, y, points de vie en % ou -1].
@@ -374,6 +378,8 @@ struct Fight {
     actions: Vec<Action>,
     /// Positions relevées : joueur ou monstre → (nom, joueur ?, relevés).
     replay: HashMap<String, (String, bool, Vec<(f32, f32, f32, i16)>)>,
+    /// Cartes du jeu où se tenaient les joueurs, et combien de relevés sur chacune.
+    maps: HashMap<i64, u32>,
 }
 
 /// Interruptions et dissipations gardées au plus par combat.
@@ -401,6 +407,7 @@ impl Fight {
             trash,
             actions: Vec::new(),
             replay: HashMap::new(),
+            maps: HashMap::new(),
         }
     }
 
@@ -647,6 +654,7 @@ impl Parser {
         for (_, (name, player, points)) in fight.replay.iter().filter(|(_, u)| u.1).chain(foes.into_iter().take(REPLAY_ENEMIES)) {
             replay.push(ReplayUnit { name: name.clone(), kind: if *player { "player" } else { "enemy" }.into(), points: points.clone() });
         }
+        let map = fight.maps.iter().max_by_key(|(id, n)| (**n, -**id)).map(|(id, _)| *id);
         // Courbe du boss : le monstre qui porte le nom du combat, sinon le plus gros (pas de boss pour le trash).
         let boss_hp = if fight.trash {
             Vec::new()
@@ -684,7 +692,7 @@ impl Parser {
             success,
             players,
             deaths: fight.deaths,
-            detail: Detail { bucket: BUCKET, players: details, casts: fight.casts, taken, boss_hp, actions: fight.actions, replay },
+            detail: Detail { bucket: BUCKET, players: details, casts: fight.casts, taken, boss_hp, actions: fight.actions, replay, map },
             trash: fight.trash,
             enemies,
         })
@@ -776,7 +784,10 @@ impl Parser {
             }
             // Position, une fois par seconde : le combat rejoué.
             if player || foe {
-                if let Some((x, y)) = position(&f, advanced) {
+                if let Some((x, y, map)) = position(&f, advanced) {
+                    if let (true, Some(map)) = (player, map) {
+                        *fight.maps.entry(map).or_default() += 1;
+                    }
                     let hp = life.map_or(-1, |(cur, max)| pct(cur, max) as i16);
                     let second = elapsed.floor() as f32;
                     let points = &mut fight.replay.entry(guid.clone()).or_insert_with(|| (short(name), player, Vec::new())).2;
@@ -1377,6 +1388,8 @@ mod tests {
         assert_eq!(lame.points[0], (15.0, -3177.48, -1756.39, 87));
         let rampant_path = e.detail.replay.iter().find(|u| u.name == "Rampant des tourbières").unwrap();
         assert_eq!((rampant_path.kind.as_str(), rampant_path.points.len()), ("enemy", 2));
+        // La carte du jeu relevée avec les positions des joueurs : les Paluns.
+        assert_eq!(e.detail.map, Some(1437));
 
         // Détail : sorts de chaque joueur, avec les critiques, courbe par tranches de 5 s, sorts lancés.
         let detail = |name: &str| e.detail.players.iter().find(|p| p.name == name).cloned().unwrap();
