@@ -20,6 +20,7 @@ import SettingsPage from './ui/SettingsPage';
 import SignIn from './ui/SignIn';
 import Tour, { markTour, resetTours, seenTours, type TourStep } from './ui/Tour';
 import Toasts, { type Toast } from './ui/Toasts';
+import { startRaidReminder } from './reminder';
 import { versionLabel } from './version';
 
 /** Tout ce dont les écrans ont besoin : état et actions. */
@@ -207,6 +208,11 @@ export default function App() {
             return () => window.clearTimeout(t);
         }
     }, [entered, onboarded, settings?.token, page]);
+
+    // Rappel de raid (15 min avant un évènement où l'on est inscrit), tant que l'application tourne.
+    const tokenRef = useRef('');
+    tokenRef.current = settings?.token ?? '';
+    useEffect(() => startRaidReminder(() => tokenRef.current), []);
 
     const site = settings?.siteUrl ?? 'https://symposium-gaming.com';
     const ready = Boolean(settings?.token && settings?.savedVariables);

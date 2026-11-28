@@ -130,8 +130,7 @@ mod tests {
         fs::create_dir_all(&addon).unwrap();
         let me = |beta: Option<&str>| api::Me {
             name: "Wav".into(), member: true, council: false, addon_version: Some("0.11.0".into()),
-            addon_beta_version: beta.map(String::from), characters: vec![],
-        };
+            addon_beta_version: beta.map(String::from), characters: vec![], next_event: None };
         let mut settings = Settings { saved_variables: saved.to_string_lossy().to_string(), ..Settings::default() };
 
         // Bêta cochée : on la reçoit si le site en a une, sinon la stable.

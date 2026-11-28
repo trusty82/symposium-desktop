@@ -15,6 +15,9 @@ pub struct Me {
     #[serde(default)]
     pub addon_beta_version: Option<String>,
     pub characters: Vec<MeCharacter>,
+    /// Prochain évènement où l'on est inscrit (site v2), pour le rappel de l'application.
+    #[serde(default)]
+    pub next_event: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize, Serialize, Clone)]
