@@ -45,7 +45,7 @@ fn save_settings(token: String, saved_variables: String, site_url: Option<String
     if s.saved_variables != savedvars::resolve(&saved_variables) { s.last_export_at = None; }
     s.token = token.trim().to_string();
     s.saved_variables = savedvars::resolve(&saved_variables);
-    if let Some(site) = site_url.filter(|u| !u.trim().is_empty()) { s.site_url = site.trim().trim_end_matches('/').to_string(); }
+    if let Some(site) = site_url.filter(|u| !u.trim().is_empty()) { s.site_url = settings::allowed_site(&site)?; }
     s.save(&dir.0)?;
     Ok(s.clone())
 }
@@ -57,7 +57,10 @@ fn detect_saved_variables() -> Vec<savedvars::Candidate> {
 
 #[tauri::command]
 async fn test_connection(token: String, site_url: Option<String>, state: State<'_, Shared>) -> Result<api::Me, String> {
-    let site = site_url.filter(|u| !u.trim().is_empty()).unwrap_or_else(|| state.lock().unwrap().site_url.clone());
+    let site = match site_url.filter(|u| !u.trim().is_empty()) {
+        Some(url) => settings::allowed_site(&url)?,
+        None => state.lock().unwrap().site_url.clone(),
+    };
     tauri::async_runtime::spawn_blocking(move || api::me(&site, &token)).await.map_err(|e| e.to_string())?
 }
 

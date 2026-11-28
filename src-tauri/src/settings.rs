@@ -69,3 +69,31 @@ impl Settings {
         !self.token.trim().is_empty() && !self.saved_variables.trim().is_empty()
     }
 }
+
+/// Les seuls sites à qui l'application envoie le jeton : le site de la guilde et sa bêta. Une adresse
+/// venue de l'interface (réglages, test de connexion) est refusée si elle n'en fait pas partie.
+pub const ALLOWED_SITES: [&str; 2] = ["https://symposium-gaming.com", "https://beta.symposium-gaming.com"];
+
+/// L'adresse nettoyée si elle est autorisée, sinon une erreur lisible.
+pub fn allowed_site(url: &str) -> Result<String, String> {
+    let clean = url.trim().trim_end_matches('/').to_string();
+    if ALLOWED_SITES.contains(&clean.as_str()) {
+        Ok(clean)
+    } else {
+        Err(format!("Adresse du site refusée : {clean}. Seuls symposium-gaming.com et sa bêta sont acceptés."))
+    }
+}
+
+#[cfg(test)]
+mod site_tests {
+    use super::allowed_site;
+
+    #[test]
+    fn n_accepte_que_le_site_de_la_guilde() {
+        assert_eq!(allowed_site("https://symposium-gaming.com/").as_deref(), Ok("https://symposium-gaming.com"));
+        assert_eq!(allowed_site(" https://beta.symposium-gaming.com ").as_deref(), Ok("https://beta.symposium-gaming.com"));
+        assert!(allowed_site("http://symposium-gaming.com").is_err());
+        assert!(allowed_site("https://symposium-gaming.com.evil.example").is_err());
+        assert!(allowed_site("https://evil.example").is_err());
+    }
+}
