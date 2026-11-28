@@ -130,8 +130,7 @@ mod tests {
         fs::create_dir_all(&addon).unwrap();
         let me = |beta: Option<&str>| api::Me {
             name: "Wav".into(), member: true, council: false, addon_version: Some("0.11.0".into()),
-            addon_beta_version: beta.map(String::from), characters: vec![],
-        };
+            addon_beta_version: beta.map(String::from), characters: vec![], next_event: None };
         let mut settings = Settings { saved_variables: saved.to_string_lossy().to_string(), ..Settings::default() };
 
         // Bêta cochée : on la reçoit si le site en a une, sinon la stable.
@@ -216,13 +215,13 @@ pub fn sync_marker(saved_variables: &Path, installed: bool, combat: bool) -> Res
         .and_then(|toc| toc.lines().find_map(|l| l.trim().strip_prefix("## Interface:").map(|v| v.trim().to_string())))
         .unwrap_or_else(|| "16001".into());
     let toc = format!(
-        "## Interface: {interface}\n## Title: Symposium (application)\n## Notes: Installé par l'application Symposium : classement EPGP, évènements à inviter et journal de combat automatique.\n## Version: 3\n\nSymposiumDesktop.lua\nStandings.lua\nEvents.lua\n"
+        "## Interface: {interface}\n## Title: Symposium (application)\n## Notes: Installé par l'application Symposium : classement EPGP, évènements à inviter et journal de combat automatique.\n## Version: 4\n\nSymposiumDesktop.lua\nStandings.lua\nEvents.lua\nData.lua\n"
     );
     let lua = format!(
         "-- Installé par l'application Symposium.\nSYMPOSIUM_DESKTOP = true\nSYMPOSIUM_DESKTOP_COMBATLOG = {combat}\n"
     );
     let same = |file: &str, content: &str| fs::read_to_string(marker.join(file)).ok().as_deref() == Some(content);
-    if same("SymposiumDesktop.toc", &toc) && same("SymposiumDesktop.lua", &lua) && marker.join("Standings.lua").exists() && marker.join("Events.lua").exists() {
+    if same("SymposiumDesktop.toc", &toc) && same("SymposiumDesktop.lua", &lua) && marker.join("Standings.lua").exists() && marker.join("Events.lua").exists() && marker.join("Data.lua").exists() {
         return Ok(false);
     }
     fs::create_dir_all(&marker).map_err(|e| e.to_string())?;
@@ -233,6 +232,9 @@ pub fn sync_marker(saved_variables: &Path, installed: bool, combat: bool) -> Res
     }
     if !marker.join("Events.lua").exists() {
         fs::write(marker.join("Events.lua"), "-- Évènements à inviter : déposés par l'application Symposium.\n").map_err(|e| e.to_string())?;
+    }
+    if !marker.join("Data.lua").exists() {
+        fs::write(marker.join("Data.lua"), "-- Données du site (SYMP2) : déposées par l'application Symposium.\n").map_err(|e| e.to_string())?;
     }
     Ok(true)
 }
@@ -245,6 +247,11 @@ pub fn write_standings(saved_variables: &Path, code: &str) -> Result<bool, Strin
 /// Évènements Discord à venir et leurs inscrits (code SYMPV1), pour la fenêtre d'invitations.
 pub fn write_events(saved_variables: &Path, code: &str) -> Result<bool, String> {
     write_code(saved_variables, code, "SYMPV1:", "Events.lua", "SYMPOSIUM_DESKTOP_EVENTS", "Évènements à inviter")
+}
+
+/// Le paquet SYMP2 du site (toutes les parts des modules), lu par le core de l'addon 2.0 (Core.lua).
+pub fn write_data(saved_variables: &Path, code: &str) -> Result<bool, String> {
+    write_code(saved_variables, code, "SYMP2:", "Data.lua", "SYMPOSIUM_DESKTOP_DATA", "Données du site (SYMP2)")
 }
 
 /// Un code du site (préfixe puis base64 seulement : rien d'autre n'entre dans le Lua) dans un
@@ -294,6 +301,9 @@ mod marker_tests {
         // Évènements à inviter : même garde, leur propre fichier, listé dans le TOC.
         assert!(toc.contains("Events.lua"));
         assert_eq!(write_events(&sv, "SYMPV1:xyz="), Ok(true));
+        assert_eq!(write_data(&sv, "SYMP2:abc+/="), Ok(true));
+        assert!(fs::read_to_string(marker.join("Data.lua")).unwrap().contains("SYMPOSIUM_DESKTOP_DATA = \"SYMP2:abc+/=\""));
+        assert_eq!(write_data(&sv, "SYMPV1:abc="), Ok(false));
         assert!(fs::read_to_string(marker.join("Events.lua")).unwrap().contains("SYMPOSIUM_DESKTOP_EVENTS = \"SYMPV1:xyz=\""));
         assert_eq!(write_events(&sv, "SYMPE1:xyz="), Ok(false));
 

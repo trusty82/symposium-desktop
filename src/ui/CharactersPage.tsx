@@ -66,9 +66,9 @@ export default function CharactersPage({ ctx }: { ctx: Ctx }) {
                 <ul className="characters">
                     {characters.map((c) => (
                         <li key={c.id || c.name} className={`panel character${c.main ? ' character-main' : ''}`}>
-                            <span className="character-bar" style={{ background: c.classColor ?? 'var(--line-strong)' }} aria-hidden="true" />
+                            <span className="character-bar" style={{ background: c.classColor ?? 'var(--line)' }} aria-hidden="true" />
                             <div className="character-body">
-                                <strong className="character-name" style={c.classColor ? { color: c.classColor } : undefined}>
+                                <strong className="character-name">
                                     {c.name}
                                 </strong>
                                 <small>

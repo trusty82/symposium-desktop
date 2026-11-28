@@ -77,7 +77,7 @@ export default function Pairing({ ctx, primary = true }: { ctx: Ctx; primary?: b
         return (
             <div className="pairing">
                 <p className="dim">
-                    Une page du site s’est ouverte dans ton navigateur. Vérifie que ce code est le même, puis clique sur Autoriser :
+                    Ton navigateur s’est ouvert sur le site : connecte-toi avec Battle.net, vérifie que ce code est le même, puis clique sur Autoriser.
                 </p>
                 <p className="pair-code" aria-live="polite">
                     {pending.code}
@@ -99,7 +99,7 @@ export default function Pairing({ ctx, primary = true }: { ctx: Ctx; primary?: b
     return (
         <button type="button" className={`btn ${primary ? 'primary' : 'ghost'}`} onClick={start} disabled={starting}>
             <Icon name="link" size={18} />{' '}
-            {starting ? 'Ouverture du site…' : ctx.settings?.token ? 'Me reconnecter avec le site' : 'Se connecter avec le site'}
+            {starting ? 'Ouverture du site…' : ctx.settings?.token ? 'Me reconnecter avec Battle.net' : 'Se connecter avec Battle.net'}
         </button>
     );
 }

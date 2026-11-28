@@ -1145,6 +1145,11 @@ pub fn watch(app: AppHandle, state: Shared, config_dir: PathBuf) {
                 if let Ok(events) = api::events(&settings.site_url, &settings.token) {
                     let _ = crate::addon::write_events(Path::new(&settings.saved_variables), &events.code);
                 }
+                // Site v2 : le paquet SYMP2 de tous les modules, pour le core de l'addon 2.0 (les fichiers
+                // ci-dessus restent pour les addons d'avant). Un site d'avant la v2 répond 404 : rien à faire.
+                if let Ok(sync) = api::sync(&settings.site_url, &settings.token) {
+                    let _ = crate::addon::write_data(Path::new(&settings.saved_variables), &sync.code);
+                }
             }
             // Toutes les minutes : a-t-on joué dans une autre version du jeu (Bêta, Stress Test…) ?
             if settings.ready() && tick % 12 == 0 {

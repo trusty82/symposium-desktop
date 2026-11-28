@@ -1,10 +1,13 @@
 import type { Ctx } from '../App';
 import Icon from './Icon';
+import { useState } from 'react';
+import { reminderOn, setReminder } from '../reminder';
 import Switch from './Switch';
 
 const mac = navigator.userAgent.includes('Mac');
 
 export default function SettingsPage({ ctx }: { ctx: Ctx }) {
+    const [reminder, setReminderState] = useState(reminderOn);
     return (
         <div className="page">
             <header className="page-head">
@@ -50,6 +53,27 @@ export default function SettingsPage({ ctx }: { ctx: Ctx }) {
                 </div>
             </section>
 
+            <section className="panel">
+                <h2>Rappel de raid</h2>
+                <Switch
+                    checked={reminder}
+                    onChange={() => {
+                        setReminder(!reminder);
+                        setReminderState(!reminder);
+                    }}
+                    label="Me prévenir 15 minutes avant"
+                    hint="Une notification quand un évènement où tu es inscrit (équipe ou banc) va commencer."
+                />
+            </section>
+            <section className="panel">
+                <h2>Visites guidées</h2>
+                <div className="row">
+                    <p className="dim">Revoir la visite de l’application, comme au premier lancement.</p>
+                    <button type="button" className="btn ghost" onClick={ctx.replayTours}>
+                        Revoir les visites guidées
+                    </button>
+                </div>
+            </section>
             <section className="panel">
                 <h2>Raccourcis</h2>
                 <ul className="shortcuts">

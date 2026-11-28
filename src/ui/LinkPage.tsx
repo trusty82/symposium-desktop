@@ -59,6 +59,11 @@ export default function LinkPage({ ctx }: { ctx: Ctx }) {
                 )}
                 <div className="link-actions">
                     <Pairing ctx={ctx} primary={!ctx.settings?.token} />
+                    {ctx.settings?.token && (
+                        <button type="button" className="btn ghost" onClick={() => void ctx.signOut()}>
+                            Se déconnecter
+                        </button>
+                    )}
                 </div>
                 <details>
                     <summary>Lier à la main, avec un jeton</summary>

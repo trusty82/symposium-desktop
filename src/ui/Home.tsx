@@ -1,5 +1,4 @@
 import type { Ctx } from '../App';
-import logo from '../assets/logo.png';
 import { type Activity, ago } from '../types';
 import Icon, { type IconName } from './Icon';
 import Pairing from './Pairing';
@@ -8,10 +7,10 @@ import { versionLabel } from '../version';
 type State = 'setup' | 'ok' | 'busy' | 'error';
 
 const STATES: Record<State, { title: string; text: string }> = {
-    setup: { title: 'À éveiller', text: 'Relie l’application à ton compte et au jeu pour commencer.' },
-    ok: { title: 'En veille', text: 'Je surveille ton personnage et tes combats. Joue, je m’occupe du reste.' },
-    busy: { title: 'À l’œuvre', text: '' },
-    error: { title: 'Un souci', text: 'Le dernier envoi n’a pas abouti : détails ci-dessous.' },
+    setup: { title: 'Presque prêt', text: 'Il reste à relier le jeu : le dossier de WoW, puis l’addon.' },
+    ok: { title: 'Tout est prêt', text: 'L’application travaille en arrière-plan. Joue, elle s’occupe du reste.' },
+    busy: { title: 'En cours', text: '' },
+    error: { title: 'Un souci', text: 'Le dernier envoi n’a pas abouti : le détail est dans l’activité.' },
 };
 
 const KIND: Record<Activity['kind'], { icon: IconName; label: string }> = {
@@ -22,18 +21,6 @@ const KIND: Record<Activity['kind'], { icon: IconName; label: string }> = {
 };
 
 /** L'orbe : l'état de l'application d'un coup d'œil. */
-function Orb({ state }: { state: State }) {
-    return (
-        <div className={`orb orb-${state}`} aria-hidden="true">
-            <div className="orb-ring" />
-            <div className="orb-ring orb-ring-2" />
-            <div className="orb-core">
-                <img src={logo} alt="" />
-            </div>
-        </div>
-    );
-}
-
 function Setup({ ctx }: { ctx: Ctx }) {
     const steps = [
         { done: Boolean(ctx.settings?.token), label: 'Ton compte du site', hint: '« Se connecter avec le site » : tu autorises cet ordinateur, c’est tout.' },
@@ -81,8 +68,8 @@ export default function Home({ ctx }: { ctx: Ctx }) {
 
     return (
         <div className="page home">
-            <section className="hero">
-                <Orb state={state} />
+            <section className="hero" data-tour="etat">
+                <span className={`state-dot ${state}`} aria-hidden="true" />
                 <div className="hero-text">
                     <p className="eyebrow">{greeting}, aventurier</p>
                     <h1>{STATES[state].title}</h1>
@@ -104,7 +91,7 @@ export default function Home({ ctx }: { ctx: Ctx }) {
                 <Setup ctx={ctx} />
             ) : (
                 <>
-                    <section className="tiles" aria-label="État">
+                    <section className="tiles" aria-label="État" data-tour="tuiles">
                         <button type="button" className="tile" onClick={() => (sync?.url ? ctx.open(sync.url) : ctx.go('link'))}>
                             <span className="tile-icon">
                                 <Icon name="send" />
@@ -131,10 +118,10 @@ export default function Home({ ctx }: { ctx: Ctx }) {
                         </button>
                     </section>
 
-                    <section className="panel feed" aria-labelledby="feed-title">
-                        <h2 id="feed-title">Chronique</h2>
+                    <section className="panel feed" aria-labelledby="feed-title" data-tour="chronique">
+                        <h2 id="feed-title">Activité</h2>
                         {ctx.activity.length === 0 ? (
-                            <p className="dim">Rien encore. Ta prochaine fin de partie ou ton prochain boss s’inscriront ici.</p>
+                            <p className="dim">Rien encore. Ta prochaine fin de partie ou ton prochain boss apparaîtront ici.</p>
                         ) : (
                             <ol className="timeline">
                                 {ctx.activity.slice(0, 8).map((a) => (

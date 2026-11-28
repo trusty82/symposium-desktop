@@ -1,14 +1,11 @@
-import '@fontsource/alegreya-sans/400.css';
-import '@fontsource/alegreya-sans/500.css';
-import '@fontsource/alegreya-sans/700.css';
-import '@fontsource/cinzel/600.css';
-import '@fontsource/cinzel/800.css';
+import '@fontsource-variable/archivo/wdth.css';
+import './ui/tokens.css';
 import { getVersion } from '@tauri-apps/api/app';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { disable, enable, isEnabled } from '@tauri-apps/plugin-autostart';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import './App.css';
 import { type Activity, type AddonStatus, type Candidate, type Page, type Settings, type SyncReport } from './types';
 import AddonPage from './ui/AddonPage';
@@ -18,8 +15,12 @@ import Home from './ui/Home';
 import LinkPage from './ui/LinkPage';
 import Palette, { type Command } from './ui/Palette';
 import Rail from './ui/Rail';
+import Onboarding from './ui/Onboarding';
 import SettingsPage from './ui/SettingsPage';
+import SignIn from './ui/SignIn';
+import Tour, { markTour, resetTours, seenTours, type TourStep } from './ui/Tour';
 import Toasts, { type Toast } from './ui/Toasts';
+import { startRaidReminder } from './reminder';
 import { versionLabel } from './version';
 
 /** Tout ce dont les écrans ont besoin : état et actions. */
@@ -47,6 +48,38 @@ export interface Ctx {
     checkUpdate: () => Promise<void>;
     toggleAutostart: () => Promise<void>;
     refreshStandings: () => Promise<void>;
+    /** Relance les visites guidées (réglages). */
+    replayTours: () => void;
+    /** Déconnecte l'application de ce compte : retour à l'écran de connexion, puis au premier lancement. */
+    signOut: () => Promise<void>;
+}
+
+const ONBOARDED = 'symposium.onboarded';
+// Premier lancement de l'application 2.0 : un membre déjà installé passe l'onboarding, une seule fois.
+const MIGRATED = 'symposium.v2';
+
+/** La visite de l'accueil, au premier passage (puis depuis les réglages). */
+const HOME_TOUR: TourStep[] = [
+    { target: 'rail', title: 'Le menu', text: 'L’état, tes personnages, tes comptes, l’addon, les combats envoyés et les réglages.' },
+    { target: 'etat', title: 'L’état', text: 'Ce que fait l’application en ce moment, et l’action utile s’il y en a une.' },
+    { target: 'tuiles', title: 'Fiche, combats, addon', text: 'Le dernier envoi de ta fiche, de tes combats de boss, et la version de l’addon.' },
+    { target: 'chronique', title: 'L’activité', text: 'Tout ce que l’application a envoyé ou mis à jour, le plus récent en haut.' },
+];
+
+function readFlag(key: string): boolean {
+    try {
+        return localStorage.getItem(key) === '1';
+    } catch {
+        return false;
+    }
+}
+
+function writeFlag(key: string) {
+    try {
+        localStorage.setItem(key, '1');
+    } catch {
+        // Stockage indisponible : l'onboarding reviendra au prochain lancement.
+    }
 }
 
 const fromReport = (kind: Activity['kind'], r: SyncReport): Activity => ({
@@ -70,6 +103,10 @@ export default function App() {
     const [activity, setActivity] = useState<Activity[]>([]);
     const [toasts, setToasts] = useState<Toast[]>([]);
     const [palette, setPalette] = useState(false);
+    const [onboarded, setOnboarded] = useState(() => readFlag(ONBOARDED));
+    const [tour, setTour] = useState<TourStep[] | null>(null);
+    // La page d'accueil (connexion) à chaque ouverture : on entre avec « Continuer » ou après la connexion.
+    const [entered, setEntered] = useState(false);
 
     const push = useCallback((item: Activity) => {
         setActivity((list) => (list.some((a) => a.id === item.id) ? list : [item, ...list].sort((a, b) => b.at - a.at).slice(0, 30)));
@@ -146,6 +183,36 @@ export default function App() {
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
     }, []);
+
+    const hadToken = useRef<boolean | null>(null);
+    useEffect(() => {
+        if (settings === null) return;
+        const has = Boolean(settings.token);
+        if (hadToken.current === false && has) setEntered(true);
+        if (!has) setEntered(false);
+        hadToken.current = has;
+    }, [settings]);
+
+    useEffect(() => {
+        if (!settings?.token) return;
+        if (!onboarded && settings.savedVariables && !readFlag(MIGRATED)) {
+            writeFlag(ONBOARDED);
+            setOnboarded(true);
+        }
+        writeFlag(MIGRATED);
+    }, [settings?.token, settings?.savedVariables, onboarded]);
+
+    useEffect(() => {
+        if (entered && onboarded && settings?.token && page === 'home' && !seenTours().includes('home')) {
+            const t = window.setTimeout(() => setTour((current) => current ?? HOME_TOUR), 600);
+            return () => window.clearTimeout(t);
+        }
+    }, [entered, onboarded, settings?.token, page]);
+
+    // Rappel de raid (15 min avant un évènement où l'on est inscrit), tant que l'application tourne.
+    const tokenRef = useRef('');
+    tokenRef.current = settings?.token ?? '';
+    useEffect(() => startRaidReminder(() => tokenRef.current), []);
 
     const site = settings?.siteUrl ?? 'https://symposium-gaming.com';
     const ready = Boolean(settings?.token && settings?.savedVariables);
@@ -239,6 +306,23 @@ export default function App() {
                 setBusy(null);
             }
         },
+        signOut: async () => {
+            if (await ctx.save({ token: '' })) {
+                try {
+                    localStorage.removeItem(ONBOARDED);
+                } catch {
+                    // sans gravité
+                }
+                setOnboarded(false);
+                resetTours();
+                notify('Déconnecté : l’application n’a plus accès à ton compte.');
+            }
+        },
+        replayTours: () => {
+            resetTours();
+            setPage('home');
+            setTour(HOME_TOUR);
+        },
         toggleAutostart: async () => {
             if (autostart) await disable();
             else await enable();
@@ -262,9 +346,34 @@ export default function App() {
         { id: 'go-settings', label: 'Aller aux réglages', icon: 'settings', run: () => setPage('settings') },
     ];
 
+    const finishOnboarding = (withTour: boolean) => {
+        writeFlag(ONBOARDED);
+        setOnboarded(true);
+        setPage('home');
+        if (withTour) setTour(HOME_TOUR);
+        else markTour('home');
+    };
+
+    if (!settings) return <div className="loading" aria-busy="true" />;
+    if (!settings.token || !entered) {
+        return (
+            <>
+                <SignIn ctx={ctx} onContinue={() => setEntered(true)} />
+                <Toasts toasts={toasts} />
+            </>
+        );
+    }
+    if (!onboarded) {
+        return (
+            <>
+                <Onboarding ctx={ctx} onDone={finishOnboarding} />
+                <Toasts toasts={toasts} />
+            </>
+        );
+    }
+
     return (
         <div className="shell">
-            <div className="aurora" aria-hidden="true" />
             <Rail page={page} go={setPage} ready={ready} addonAlert={Boolean(addon?.updateAvailable)} onPalette={() => setPalette(true)} />
             <main className="stage" key={page}>
                 {page === 'home' && <Home ctx={ctx} />}
@@ -276,6 +385,15 @@ export default function App() {
             </main>
             {palette && <Palette commands={commands} onClose={() => setPalette(false)} />}
             <Toasts toasts={toasts} />
+            {tour && (
+                <Tour
+                    steps={tour}
+                    onClose={() => {
+                        markTour('home');
+                        setTour(null);
+                    }}
+                />
+            )}
         </div>
     );
 }
