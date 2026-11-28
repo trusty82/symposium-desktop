@@ -51,6 +51,15 @@ export default function SettingsPage({ ctx }: { ctx: Ctx }) {
             </section>
 
             <section className="panel">
+                <h2>Visites guidées</h2>
+                <div className="row">
+                    <p className="dim">Revoir la visite de l’application, comme au premier lancement.</p>
+                    <button type="button" className="btn ghost" onClick={ctx.replayTours}>
+                        Revoir les visites guidées
+                    </button>
+                </div>
+            </section>
+            <section className="panel">
                 <h2>Raccourcis</h2>
                 <ul className="shortcuts">
                     <li>

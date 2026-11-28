@@ -5,7 +5,7 @@ import Icon, { type IconName } from './Icon';
 const ITEMS: { page: Page; label: string; icon: IconName }[] = [
     { page: 'home', label: 'Accueil', icon: 'home' },
     { page: 'characters', label: 'Persos', icon: 'people' },
-    { page: 'link', label: 'Liaison', icon: 'link' },
+    { page: 'link', label: 'Comptes', icon: 'link' },
     { page: 'addon', label: 'Addon', icon: 'addon' },
     { page: 'combat', label: 'Combats', icon: 'combat' },
     { page: 'settings', label: 'Réglages', icon: 'settings' },
@@ -28,8 +28,11 @@ export default function Rail({
     onPalette: () => void;
 }) {
     return (
-        <nav className="rail" aria-label="Navigation">
-            <img src={logo} alt="Symposium" className="rail-logo" />
+        <nav className="rail" aria-label="Navigation" data-tour="rail">
+            <p className="brand rail-brand">
+                <img src={logo} alt="" className="rail-logo" />
+                Symposium
+            </p>
             <ul>
                 {ITEMS.map((item) => (
                     <li key={item.page}>
