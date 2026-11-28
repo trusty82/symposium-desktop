@@ -216,6 +216,19 @@ pub fn events(site: &str, token: &str) -> Result<Events, String> {
     response.json::<Events>().map_err(|e| format!("Réponse du site illisible : {e}"))
 }
 
+#[derive(Deserialize)]
+pub struct Sync {
+    pub code: String,
+}
+
+/// Protocole SYMP2 (site v2) : la part de chaque module (évènements, EPGP, message du Conseil,
+/// version de l'addon) en un seul paquet pour l'addon. Err sur un site d'avant la v2 (404).
+pub fn sync(site: &str, token: &str) -> Result<Sync, String> {
+    let response = client().get(url(site, "/v2/sync")).bearer_auth(token.trim()).header("Accept", "application/json").send().map_err(|e| format!("Site injoignable : {e}"))?;
+    if !response.status().is_success() { return Err(error(response)); }
+    response.json::<Sync>().map_err(|e| format!("Réponse du site illisible : {e}"))
+}
+
 #[derive(Deserialize, Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct PairStart {
