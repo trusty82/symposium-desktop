@@ -49,9 +49,13 @@ export interface Ctx {
     refreshStandings: () => Promise<void>;
     /** Relance les visites guidées (réglages). */
     replayTours: () => void;
+    /** Déconnecte l'application de ce compte : retour à l'écran de connexion, puis au premier lancement. */
+    signOut: () => Promise<void>;
 }
 
 const ONBOARDED = 'symposium.onboarded';
+// Premier lancement de l'application 2.0 : un membre déjà installé passe l'onboarding, une seule fois.
+const MIGRATED = 'symposium.v2';
 
 /** La visite de l'accueil, au premier passage (puis depuis les réglages). */
 const HOME_TOUR: TourStep[] = [
@@ -179,10 +183,11 @@ export default function App() {
 
     useEffect(() => {
         if (!settings?.token) return;
-        if (!onboarded && settings.savedVariables) {
+        if (!onboarded && settings.savedVariables && !readFlag(MIGRATED)) {
             writeFlag(ONBOARDED);
             setOnboarded(true);
         }
+        writeFlag(MIGRATED);
     }, [settings?.token, settings?.savedVariables, onboarded]);
 
     useEffect(() => {
@@ -282,6 +287,18 @@ export default function App() {
                 notify(String(e), false);
             } finally {
                 setBusy(null);
+            }
+        },
+        signOut: async () => {
+            if (await ctx.save({ token: '' })) {
+                try {
+                    localStorage.removeItem(ONBOARDED);
+                } catch {
+                    // sans gravité
+                }
+                setOnboarded(false);
+                resetTours();
+                notify('Déconnecté : l’application n’a plus accès à ton compte.');
             }
         },
         replayTours: () => {
