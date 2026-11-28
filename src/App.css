@@ -872,6 +872,36 @@ kbd {
     font-size: 16px;
 }
 
+.identity {
+    margin-top: 14px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+}
+.identity-avatar {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: var(--surface-highlight);
+    color: var(--text);
+    font-weight: 700;
+}
+.identity-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.signin-form > .link {
+    align-self: flex-start;
+}
+
 /* --- Premier lancement ----------------------------------------------------- */
 
 .onboarding {

@@ -5,7 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { disable, enable, isEnabled } from '@tauri-apps/plugin-autostart';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import './App.css';
 import { type Activity, type AddonStatus, type Candidate, type Page, type Settings, type SyncReport } from './types';
 import AddonPage from './ui/AddonPage';
@@ -104,6 +104,8 @@ export default function App() {
     const [palette, setPalette] = useState(false);
     const [onboarded, setOnboarded] = useState(() => readFlag(ONBOARDED));
     const [tour, setTour] = useState<TourStep[] | null>(null);
+    // La page d'accueil (connexion) à chaque ouverture : on entre avec « Continuer » ou après la connexion.
+    const [entered, setEntered] = useState(false);
 
     const push = useCallback((item: Activity) => {
         setActivity((list) => (list.some((a) => a.id === item.id) ? list : [item, ...list].sort((a, b) => b.at - a.at).slice(0, 30)));
@@ -181,6 +183,15 @@ export default function App() {
         return () => window.removeEventListener('keydown', onKey);
     }, []);
 
+    const hadToken = useRef<boolean | null>(null);
+    useEffect(() => {
+        if (settings === null) return;
+        const has = Boolean(settings.token);
+        if (hadToken.current === false && has) setEntered(true);
+        if (!has) setEntered(false);
+        hadToken.current = has;
+    }, [settings]);
+
     useEffect(() => {
         if (!settings?.token) return;
         if (!onboarded && settings.savedVariables && !readFlag(MIGRATED)) {
@@ -191,11 +202,11 @@ export default function App() {
     }, [settings?.token, settings?.savedVariables, onboarded]);
 
     useEffect(() => {
-        if (onboarded && settings?.token && page === 'home' && !seenTours().includes('home')) {
+        if (entered && onboarded && settings?.token && page === 'home' && !seenTours().includes('home')) {
             const t = window.setTimeout(() => setTour((current) => current ?? HOME_TOUR), 600);
             return () => window.clearTimeout(t);
         }
-    }, [onboarded, settings?.token, page]);
+    }, [entered, onboarded, settings?.token, page]);
 
     const site = settings?.siteUrl ?? 'https://symposium-gaming.com';
     const ready = Boolean(settings?.token && settings?.savedVariables);
@@ -338,10 +349,10 @@ export default function App() {
     };
 
     if (!settings) return <div className="loading" aria-busy="true" />;
-    if (!settings.token) {
+    if (!settings.token || !entered) {
         return (
             <>
-                <SignIn ctx={ctx} />
+                <SignIn ctx={ctx} onContinue={() => setEntered(true)} />
                 <Toasts toasts={toasts} />
             </>
         );
