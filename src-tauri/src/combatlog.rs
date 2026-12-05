@@ -279,6 +279,10 @@ impl Tally {
 #[serde(rename_all = "camelCase")]
 pub struct PlayerStats {
     pub name: String,
+    /// GUID du joueur (« Player-6941-005D283E ») : le journal n'écrit que le prénom (« Tux » pour
+    /// « Tux Nux »), le site retrouve la fiche par cet identifiant sans deviner (2.0.2).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub guid: String,
     pub damage: u64,
     pub healing: u64,
     pub overhealing: u64,
@@ -675,6 +679,9 @@ impl Parser {
             .map(|(guid, mut p)| {
                 if p.name.is_empty() {
                     p.name = self.names.get(&guid).cloned().unwrap_or_else(|| "Inconnu".into());
+                }
+                if is_player(&guid) {
+                    p.guid = guid;
                 }
                 p
             })
@@ -1355,6 +1362,9 @@ mod tests {
         // Familier compté à son maître (nom inconnu tant qu'il n'a rien fait lui-même) ; coup « LANDED » pas compté deux fois.
         assert_eq!(e.players.iter().find(|p| p.damage == 32).map(|p| p.name.as_str()), Some("Inconnu"));
         assert_eq!(by("Lame").damage, 144);
+        // Le GUID part avec le prénom : le site retrouve la fiche (« Lame Xyz ») sans deviner.
+        assert_eq!(by("Lame").guid, "Player-4620-008EF1C4");
+        assert!(serde_json::to_string(&by("Lame")).unwrap().contains("\"guid\":\"Player-4620-008EF1C4\""));
         // Un joueur hors du groupe n'est pas compté.
         assert!(e.players.iter().all(|p| p.name != "Etranger"));
 
