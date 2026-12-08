@@ -26,11 +26,13 @@ pub struct Settings {
     pub upload_combat_logs: bool,
     /// Résultat du dernier envoi d'un combat.
     pub last_combat: Option<SyncReport>,
+    /// Empreintes des fins de raid déjà envoyées (les 30 dernières).
+    pub sent_raids: Vec<String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { site_url: DEFAULT_SITE.into(), token: String::new(), saved_variables: String::new(), last_export_at: None, last_sync: None, update_addon: true, beta_addon: false, upload_combat_logs: true, last_combat: None }
+        Self { site_url: DEFAULT_SITE.into(), token: String::new(), saved_variables: String::new(), last_export_at: None, last_sync: None, update_addon: true, beta_addon: false, upload_combat_logs: true, last_combat: None, sent_raids: Vec::new() }
     }
 }
 
