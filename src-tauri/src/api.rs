@@ -121,6 +121,30 @@ pub fn upload(site: &str, token: &str, code: &str) -> Result<Uploaded, String> {
     response.json().map_err(|e| format!("Réponse du site illisible : {e}"))
 }
 
+#[derive(Deserialize)]
+pub struct RaidUploaded {
+    pub stored: bool,
+    #[serde(default)]
+    pub new: bool,
+}
+
+/// Fin de raid de l'addon (SYMPR1) : rangée sur le site « à valider » par le Conseil.
+/// Err((message, définitif)) : définitif quand renvoyer le même code ne servirait à rien.
+pub fn upload_raid(site: &str, token: &str, code: &str) -> Result<RaidUploaded, (String, bool)> {
+    let response = client()
+        .post(url(site, "/epgp/raids"))
+        .bearer_auth(token.trim())
+        .header("Accept", "application/json")
+        .json(&serde_json::json!({ "code": code }))
+        .send()
+        .map_err(|e| (format!("Site injoignable : {e}"), false))?;
+    let status = response.status().as_u16();
+    if !response.status().is_success() {
+        return Err((error(response), matches!(status, 403 | 404 | 413 | 422)));
+    }
+    response.json().map_err(|e| (format!("Réponse du site illisible : {e}"), false))
+}
+
 /// Zip de l'addon (version stable du site).
 /// Le zip de l'addon : la bêta si `beta` et qu'il y en a une plus récente, sinon la stable.
 pub fn download_addon(site: &str, token: &str, beta: bool) -> Result<Vec<u8>, String> {

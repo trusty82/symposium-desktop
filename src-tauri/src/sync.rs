@@ -55,6 +55,40 @@ pub fn sync_once(app: &AppHandle, state: &Shared, config_dir: &Path, force: bool
     Some(report)
 }
 
+/// Empreinte d'une fin de raid (pour ne l'envoyer qu'une fois ; le site écarte aussi les doublons).
+fn fingerprint(code: &str) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    code.hash(&mut h);
+    format!("{:016x}-{}", h.finish(), code.len())
+}
+
+/// Envoie au site les fins de raid de l'addon pas encore envoyées : le Conseil les valide sur la page EPGP.
+pub fn sync_raids(app: &AppHandle, state: &Shared, config_dir: &Path) {
+    let settings = state.lock().unwrap().clone();
+    if !settings.ready() { return; }
+    for code in savedvars::read_raid_exports(Path::new(&settings.saved_variables)) {
+        let print = fingerprint(&code);
+        if settings.sent_raids.contains(&print) { continue; }
+        let message = match api::upload_raid(&settings.site_url, &settings.token, &code) {
+            Ok(done) => done.new.then(|| "Fin de raid envoyée au site : le Conseil la validera sur la page EPGP.".to_string()),
+            // Pas joignable : on réessaiera au prochain passage.
+            Err((_, false)) => return,
+            Err((message, true)) => Some(format!("Fin de raid refusée par le site : {message}")),
+        };
+        {
+            let mut s = state.lock().unwrap();
+            s.sent_raids.push(print);
+            let excess = s.sent_raids.len().saturating_sub(30);
+            s.sent_raids.drain(..excess);
+            let _ = s.save(config_dir);
+        }
+        if let Some(message) = message {
+            let _ = app.notification().builder().title("Symposium").body(&message).show();
+        }
+    }
+}
+
 /// Vérifie le fichier toutes les 5 secondes : il ne change qu'à la déconnexion ou au /reload.
 pub fn watch(app: AppHandle, state: Shared, config_dir: PathBuf) {
     thread::spawn(move || {
@@ -66,6 +100,7 @@ pub fn watch(app: AppHandle, state: Shared, config_dir: PathBuf) {
                 if changed {
                     last_seen = Some((path, modified));
                     sync_once(&app, &state, &config_dir, false);
+                    sync_raids(&app, &state, &config_dir);
                 }
             }
             thread::sleep(Duration::from_secs(5));

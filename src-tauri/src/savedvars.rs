@@ -34,6 +34,16 @@ pub fn read_last_export(path: &Path) -> Result<Option<LastExport>, String> {
     }
 }
 
+/// Fins de raid relevées par l'addon du maître du butin (SymposiumDB.raidExports, codes SYMPR1),
+/// à envoyer au site comme « raids à valider ». Les plus récentes d'abord.
+pub fn read_raid_exports(path: &Path) -> Vec<String> {
+    let Ok(bytes) = fs::read(path) else { return Vec::new() };
+    let raw = String::from_utf8_lossy(&bytes);
+    let Some(start) = raw.find("[\"raidExports\"]") else { return Vec::new() };
+    let code = Regex::new(r#"\["code"\]\s*=\s*"(SYMPR1:[A-Za-z0-9+/=]+)""#).unwrap();
+    code.captures_iter(&raw[start..]).map(|c| c[1].to_string()).collect()
+}
+
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Candidate {
@@ -176,6 +186,19 @@ pub fn best() -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lit_les_fins_de_raid_de_l_addon() {
+        let dir = std::env::temp_dir().join(format!("symp-raids-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("Symposium.lua");
+        fs::write(&file, "SymposiumDB = {\n[\"lastExport\"] = {\n[\"code\"] = \"SYMP1:abc=\",\n[\"at\"] = 12,\n},\n[\"raidExports\"] = {\n{\n[\"at\"] = 20,\n[\"code\"] = \"SYMPR1:bbb+/=\",\n[\"zone\"] = \"Onyxia\",\n}, -- [1]\n{\n[\"code\"] = \"SYMPR1:aaa\",\n}, -- [2]\n},\n}\n").unwrap();
+        assert_eq!(read_raid_exports(&file), ["SYMPR1:bbb+/=", "SYMPR1:aaa"]);
+        fs::write(&file, "SymposiumDB = {}").unwrap();
+        assert!(read_raid_exports(&file).is_empty());
+        assert!(read_raid_exports(&dir.join("absent.lua")).is_empty());
+        fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn propose_un_compte_sans_fichier_apres_ceux_qui_en_ont_un() {
