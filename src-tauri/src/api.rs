@@ -234,6 +234,24 @@ pub fn standings(site: &str, token: &str) -> Result<Standings, String> {
 #[derive(Deserialize)]
 pub struct Events {
     pub code: String,
+    /// Les évènements en clair (début et fin en secondes) : l'application relit plus souvent autour d'eux.
+    #[serde(default)]
+    pub events: Vec<EventTimes>,
+}
+
+#[derive(Deserialize, Clone, Copy, Debug)]
+pub struct EventTimes {
+    pub start: i64,
+    #[serde(default)]
+    pub end: Option<i64>,
+}
+
+impl Events {
+    /// Un évènement commence dans l'heure, ou est en cours : les changements de dernière minute
+    /// (inscriptions, banc) doivent arriver vite dans l'addon.
+    pub fn near(&self, now: i64) -> bool {
+        self.events.iter().any(|e| now >= e.start - 3600 && now <= e.end.unwrap_or(e.start + 4 * 3600))
+    }
 }
 
 /// Évènements Discord à venir (les siens, tous pour le Conseil), en code SYMPV1 pour l'addon.
@@ -301,5 +319,23 @@ pub fn pair_poll(site: &str, secret: &str) -> Result<Pairing, String> {
             Ok(Pairing::Approved { token, name: body["name"].as_str().unwrap_or("").to_string() })
         }
         _ => Err(error(response)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn relit_plus_souvent_autour_d_un_evenement() {
+        let events = Events { code: String::new(), events: vec![EventTimes { start: 10_000, end: Some(20_000) }] };
+        assert!(!events.near(10_000 - 3601));
+        assert!(events.near(10_000 - 3600));
+        assert!(events.near(15_000));
+        assert!(!events.near(20_001));
+        let open = Events { code: String::new(), events: vec![EventTimes { start: 10_000, end: None }] };
+        assert!(open.near(10_000 + 4 * 3600) && !open.near(10_001 + 4 * 3600));
+        let parsed: Events = serde_json::from_str(r#"{"code":"SYMPV1:x","events":[{"id":"a","start":5,"end":9,"title":"Raid"}]}"#).unwrap();
+        assert!(parsed.near(9));
     }
 }
