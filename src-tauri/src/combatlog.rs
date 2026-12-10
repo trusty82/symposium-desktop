@@ -1137,6 +1137,7 @@ pub fn watch(app: AppHandle, state: Shared, config_dir: PathBuf) {
         let mut pause_until: Option<std::time::Instant> = None;
         let mut marker: Option<(String, bool, bool)> = None;
         let mut tick: u32 = 0;
+        let mut near_event = false;
         let mut warned: Option<String> = None;
         loop {
             thread::sleep(Duration::from_secs(5));
@@ -1157,11 +1158,14 @@ pub fn watch(app: AppHandle, state: Shared, config_dir: PathBuf) {
                     let _ = crate::addon::write_standings(Path::new(&settings.saved_variables), &standings.code);
                 }
             }
-            // Évènements à inviter (organisateur, Conseil) : au démarrage puis toutes les 5 minutes ;
-            // le jeu les lit à la connexion ou au /reload.
-            if settings.ready() && tick % 60 == 1 {
+            // Évènements à inviter (organisateur, Conseil, Raid Leads) : au démarrage puis toutes les
+            // 5 minutes, et chaque minute de l'heure qui précède un évènement jusqu'à sa fin (changements
+            // de dernière minute). Le jeu les lit à la connexion ou au /reload (bouton Actualiser de l'addon).
+            if settings.ready() && (tick % 60 == 1 || (near_event && tick % 12 == 1)) {
                 if let Ok(events) = api::events(&settings.site_url, &settings.token) {
                     let _ = crate::addon::write_events(Path::new(&settings.saved_variables), &events.code);
+                    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+                    near_event = events.near(now);
                 }
                 // Site v2 : le paquet SYMP2 de tous les modules, pour le core de l'addon 2.0 (les fichiers
                 // ci-dessus restent pour les addons d'avant). Un site d'avant la v2 répond 404 : rien à faire.
