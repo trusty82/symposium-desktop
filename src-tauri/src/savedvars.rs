@@ -124,12 +124,46 @@ fn wow_roots() -> Vec<PathBuf> {
                 }
             }
         }
+    } else if cfg!(target_os = "linux") {
+        // Le jeu tourne sous Wine : préfixes de Wine, Lutris, Bottles et Steam (Proton).
+        if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
+            roots.extend(linux_roots(&home));
+        }
     } else {
         roots.push(PathBuf::from("/Applications/World of Warcraft"));
     }
     roots.sort();
     roots.dedup();
     roots.into_iter().filter(|r| r.is_dir()).collect()
+}
+
+/// Sous Linux, les dossiers World of Warcraft des préfixes Wine habituels : ~/.wine, les jeux
+/// de Lutris (~/Games/<jeu>), les bouteilles de Bottles (aussi en Flatpak) et Steam (Proton).
+fn linux_roots(home: &Path) -> Vec<PathBuf> {
+    let mut prefixes = vec![home.join(".wine")];
+    for parent in [
+        home.join("Games"),
+        home.join(".local/share/bottles/bottles"),
+        home.join(".var/app/com.usebottles.bottles/data/bottles/bottles"),
+        home.join(".local/share/lutris/prefixes"),
+    ] {
+        if let Ok(dirs) = fs::read_dir(&parent) {
+            prefixes.extend(dirs.flatten().map(|e| e.path()));
+        }
+    }
+    for steam in [home.join(".steam/steam/steamapps/compatdata"), home.join(".local/share/Steam/steamapps/compatdata")] {
+        if let Ok(dirs) = fs::read_dir(&steam) {
+            prefixes.extend(dirs.flatten().map(|e| e.path().join("pfx")));
+        }
+    }
+    let mut roots = Vec::new();
+    for prefix in prefixes {
+        let drive = prefix.join("drive_c");
+        for dir in ["Program Files (x86)/World of Warcraft", "Program Files/World of Warcraft", "World of Warcraft", "Games/World of Warcraft", "Jeux/World of Warcraft"] {
+            roots.push(drive.join(dir));
+        }
+    }
+    roots
 }
 
 /// Dossiers SavedVariables des comptes du jeu (…\<version>\WTF\Account\<compte>\SavedVariables),
@@ -276,6 +310,20 @@ mod tests {
         assert_eq!(resolve(&root.join("_forever_").to_string_lossy()), expected);
         assert_eq!(resolve(&sv.to_string_lossy()), expected);
         assert_eq!(resolve(&expected), expected);
+    }
+
+    #[test]
+    fn trouve_le_jeu_dans_les_prefixes_wine() {
+        let home = std::env::temp_dir().join(format!("symposium-linux-{}", std::process::id()));
+        let lutris = home.join("Games/battlenet/drive_c/Program Files (x86)/World of Warcraft");
+        let bottles = home.join(".local/share/bottles/bottles/WoW/drive_c/Program Files (x86)/World of Warcraft");
+        let steam = home.join(".steam/steam/steamapps/compatdata/123/pfx/drive_c/Program Files (x86)/World of Warcraft");
+        for dir in [&lutris, &bottles, &steam] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        let found: Vec<PathBuf> = linux_roots(&home).into_iter().filter(|r| r.is_dir()).collect();
+        let _ = fs::remove_dir_all(&home);
+        assert!(found.contains(&lutris) && found.contains(&bottles) && found.contains(&steam), "{found:?}");
     }
 
     #[test]

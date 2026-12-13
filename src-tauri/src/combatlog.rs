@@ -42,6 +42,12 @@ pub struct Encounter {
     pub encounter_id: i64,
     pub name: String,
     pub zone: Option<String>,
+    /// Numéro de l'instance du jeu (ZONE_CHANGE), le même dans toutes les langues (2.1.2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub instance_id: Option<i64>,
+    /// Langue du jeu (« frFR », « enUS »), lue dans WTF/Config.wtf : le site apprend les noms anglais (2.1.2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub locale: Option<String>,
     pub difficulty: i64,
     pub group_size: i64,
     /// Secondes depuis 1970.
@@ -447,6 +453,9 @@ pub struct Parser {
     /// Combats terminés pas encore rendus (un pack de trash se termine avec la ligne suivante).
     ready: VecDeque<Encounter>,
     zone: Option<String>,
+    instance_id: Option<i64>,
+    /// Langue du jeu qui écrit ce journal.
+    locale: Option<String>,
     /// Familier → joueur.
     pets: HashMap<String, String>,
     /// Joueur → nom, pour nommer le maître d'un familier.
@@ -527,7 +536,24 @@ fn num(field: Option<&String>) -> u64 {
     field.and_then(|f| f.parse::<f64>().ok()).filter(|v| *v > 0.0).map_or(0, |v| v as u64)
 }
 
+/// Langue du jeu qui écrit ce journal : `SET textLocale "frFR"` dans …\<version>\WTF\Config.wtf,
+/// à côté du dossier Logs.
+pub fn game_locale(log: &Path) -> Option<String> {
+    let config = log.parent()?.parent()?.join("WTF").join("Config.wtf");
+    let text = fs::read_to_string(config).ok()?;
+    text.lines().find_map(|line| {
+        let rest = line.trim().strip_prefix("SET textLocale ")?;
+        let locale = rest.trim().trim_matches('"');
+        (locale.len() == 4 && locale.chars().all(|c| c.is_ascii_alphabetic())).then(|| locale.to_string())
+    })
+}
+
 impl Parser {
+    /// Un lecteur pour ce journal, avec la langue du jeu qui l'écrit.
+    fn for_log(path: &Path) -> Self {
+        Parser { locale: game_locale(path), ..Parser::default() }
+    }
+
     /// Lit une ligne du journal ; renvoie un combat terminé (boss ou pack de trash), le cas échéant.
     pub fn feed(&mut self, line: &str) -> Option<Encounter> {
         if let Some(done) = self.step(line) {
@@ -566,6 +592,7 @@ impl Parser {
                 self.zone = f.get(2).cloned();
                 // Numéro d'instance : 0 hors des donjons et des raids.
                 self.instance = f.get(1).is_some_and(|id| id != "0");
+                self.instance_id = f.get(1).and_then(|id| id.parse().ok()).filter(|id: &i64| *id > 0);
             }
             "ENCOUNTER_START" => {
                 self.close_trash();
@@ -692,6 +719,8 @@ impl Parser {
             encounter_id: fight.id,
             name,
             zone: self.zone.clone(),
+            instance_id: self.instance_id,
+            locale: self.locale.clone(),
             difficulty: fight.difficulty,
             group_size,
             started_at: fight.start as i64,
@@ -1036,7 +1065,7 @@ pub fn recent_logs(saved_variables: &Path) -> Vec<LogFile> {
 pub fn read_all(path: &Path) -> Result<Vec<Encounter>, String> {
     let file = fs::File::open(path).map_err(|e| format!("Journal illisible : {e}"))?;
     let mut reader = BufReader::with_capacity(1 << 20, file);
-    let mut parser = Parser::default();
+    let mut parser = Parser::for_log(path);
     let mut found = Vec::new();
     let mut line = Vec::new();
     loop {
@@ -1099,7 +1128,7 @@ impl Reader {
             // Fichier recommencé : on repart du début.
             self.offset = 0;
             self.rest.clear();
-            self.parser = Parser::default();
+            self.parser = Parser::for_log(&self.path);
         }
         let mut bytes = Vec::new();
         if file.seek(SeekFrom::Start(self.offset)).is_err() || file.read_to_end(&mut bytes).is_err() {
@@ -1182,7 +1211,7 @@ pub fn watch(app: AppHandle, state: Shared, config_dir: PathBuf) {
             }
             let Some(path) = newest(Path::new(&settings.saved_variables)) else { continue };
             if reader.as_ref().map_or(true, |r| r.path != path) {
-                reader = Some(Reader { path, offset: 0, rest: String::new(), parser: Parser::default(), idle: 0 });
+                reader = Some(Reader { parser: Parser::for_log(&path), path, offset: 0, rest: String::new(), idle: 0 });
             }
             pending.extend(reader.as_mut().unwrap().read());
 
@@ -1361,6 +1390,10 @@ mod tests {
         let e = &encounters[0];
         assert_eq!((e.encounter_id, e.name.as_str(), e.success, e.duration, e.group_size), (1144, "Grub", true, 60.0, 5));
         assert_eq!(e.zone.as_deref(), Some("Les Paluns (Wetlands)"));
+        // Hors instance (numéro 0) : pas de numéro envoyé.
+        assert_eq!(e.instance_id, None);
+        let json = serde_json::to_value(e).unwrap();
+        assert!(json.get("instanceId").is_none() && json.get("locale").is_none());
 
         let by = |name: &str| e.players.iter().find(|p| p.name == name).cloned().unwrap_or_default();
         // Familier compté à son maître (nom inconnu tant qu'il n'a rien fait lui-même) ; coup « LANDED » pas compté deux fois.
@@ -1435,6 +1468,28 @@ mod tests {
         let mut parser = Parser::default();
         let outside = LOG.lines().filter(|l| !l.contains("ENCOUNTER_"));
         assert!(outside.filter_map(|l| parser.feed(l)).next().is_none());
+    }
+
+    #[test]
+    fn garde_le_numero_d_instance_et_la_langue_du_jeu() {
+        let mut parser = Parser { locale: Some("enUS".into()), ..Parser::default() };
+        let log = LOG.replace("ZONE_CHANGE,0,\"Les Paluns (Wetlands)\",0", "ZONE_CHANGE,36,\"The Deadmines\",1");
+        let e = log.lines().filter_map(|l| parser.feed(l)).next().unwrap();
+        assert_eq!((e.instance_id, e.locale.as_deref(), e.zone.as_deref()), (Some(36), Some("enUS"), Some("The Deadmines")));
+        let json = serde_json::to_value(&e).unwrap();
+        assert_eq!((json["instanceId"].as_i64(), json["locale"].as_str()), (Some(36), Some("enUS")));
+    }
+
+    #[test]
+    fn lit_la_langue_du_jeu_a_cote_des_journaux() {
+        let root = std::env::temp_dir().join(format!("symposium-locale-{}", std::process::id()));
+        fs::create_dir_all(root.join("Logs")).unwrap();
+        fs::create_dir_all(root.join("WTF")).unwrap();
+        let log = root.join("Logs").join("WoWCombatLog-1.txt");
+        assert_eq!(game_locale(&log), None);
+        fs::write(root.join("WTF").join("Config.wtf"), "SET portal \"EU\"\r\nSET textLocale \"enGB\"\r\nSET audioLocale \"frFR\"\r\n").unwrap();
+        assert_eq!(game_locale(&log).as_deref(), Some("enGB"));
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
