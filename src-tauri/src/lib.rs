@@ -6,6 +6,7 @@ mod addon;
 mod api;
 mod combatlog;
 mod flavors;
+mod place_nette;
 mod savedvars;
 mod settings;
 mod sync;
@@ -230,6 +231,10 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
+            // Place nette : la version installée se désinstalle (pas en développement).
+            if !cfg!(debug_assertions) {
+                place_nette::run(app.handle());
+            }
             let dir = app.path().app_config_dir()?;
             let state: Shared = Arc::new(Mutex::new(Settings::load(&dir)));
             app.manage(state.clone());
